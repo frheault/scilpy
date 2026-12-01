@@ -85,7 +85,7 @@ def main():
 
     ref_img = None
     if args.ref:
-        ref_img = nib.load(args.ref)
+        ref_img = StatefulImage.load(args.ref)
         volume_shape = ref_img.shape[:3]
     else:
         if len(args.volume_size) == 1:

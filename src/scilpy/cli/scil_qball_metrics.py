@@ -140,7 +140,11 @@ def main():
     sphere = get_sphere(name='symmetric724')
     sh_basis, is_legacy = parse_sh_basis_arg(args)
 
-    mask = get_data_as_mask(nib.load(args.mask)) if args.mask else None
+    mask = None
+    if args.mask:
+        mask_simg = StatefulImage.load(args.mask)
+        mask_simg.reorient(simg.axcodes)
+        mask = get_data_as_mask(mask_simg, dtype=bool)
 
     if args.use_qball:
         model = QballModel(gtab, sh_order_max=args.sh_order,

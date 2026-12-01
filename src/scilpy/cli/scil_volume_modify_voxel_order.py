@@ -18,7 +18,8 @@ The new voxel order can be specified in several ways:
 
 For numeric input, 1, 2, and 3 correspond to the R, A, and S axes of the
 image when loaded in RAS orientation. A negative sign flips the axis.
-For example., '-1,2,-3' would correspond to a voxel order of 'LAS'.
+For example, '-1,2,3' corresponds to a voxel order of 'LAS' and '-1,2,-3'
+corresponds to 'LAI'.
 
 For 4D images, the voxel order must be specified numerically.
 e.g., '1,2,3,4' or '1,2,3' (if the 4th dimension is time and does not
@@ -74,7 +75,6 @@ def main():
     assert_inputs_exist(parser, args.in_image, args.in_bvec)
     assert_outputs_exist(parser, args, args.out_image, args.out_bvec)
 
-    img = nib.load(args.in_image)
     simg = StatefulImage.load(args.in_image)
 
     if args.in_bvec:
@@ -87,7 +87,7 @@ def main():
         simg.attach_gradients(bvals, bvecs)
 
     parsed_voxel_order = parse_voxel_order(args.new_voxel_order,
-                                           dimensions=len(img.shape))
+                                           dimensions=len(simg.shape))
 
     simg.reorient(parsed_voxel_order)
 

@@ -125,7 +125,7 @@ def main():
         todi_obj.smooth_todi_spatial()
 
     if args.mask:
-        simg_mask = StatefulImage.load(args.mask)
+        simg_mask = StatefulImage.load(args.mask, to_orientation=axcodes)
         mask = get_data_as_mask(simg_mask)
         todi_obj.mask_todi(mask)
 

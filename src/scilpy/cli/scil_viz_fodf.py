@@ -225,7 +225,8 @@ def _get_data_from_inputs(args):
                                    sh_basis=sh_basis, is_legacy=is_legacy)
 
     fodf_simg.to_ras()
-    fodf = fodf_simg.to_voxel_direction(sh_basis=sh_basis, is_legacy=is_legacy)
+    fodf = fodf_simg.to_voxel_direction(
+        sh_basis=sh_basis, is_legacy=is_legacy, is_peaks=False)
 
     # Optional:
     bg = None
@@ -253,7 +254,7 @@ def _get_data_from_inputs(args):
         assert_same_resolution([args.peaks, args.in_fodf])
         peaks_simg = StatefulImage.load(args.peaks, is_orientation=True)
         peaks_simg.reorient(fodf_simg.axcodes)
-        peaks = peaks_simg.to_voxel_direction()
+        peaks = peaks_simg.to_voxel_direction(is_peaks=True)
         if len(peaks.shape) == 4:
             last_dim = peaks.shape[-1]
             if last_dim % 3 == 0:
@@ -277,10 +278,12 @@ def _get_data_from_inputs(args):
             sh_basis=sh_basis,
             is_legacy=is_legacy)
         variance_simg.reorient(fodf_simg.axcodes)
-        variance = variance_simg.to_voxel_direction(sh_basis=sh_basis,
-                                                    is_legacy=is_legacy)
-        if len(variance.shape) == 3:
+        if variance_simg.ndim == 3:
+            variance = variance_simg.get_fdata(dtype=np.float32)
             variance = np.reshape(variance, variance.shape + (1,))
+        else:
+            variance = variance_simg.to_voxel_direction(
+                sh_basis=sh_basis, is_legacy=is_legacy, is_peaks=False)
         if variance.shape != fodf.shape:
             raise ValueError('Dimensions mismatch between fODF {0} and '
                              'variance {1}.'

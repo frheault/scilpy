@@ -10,8 +10,9 @@ image's strides or orientation information in the header. It simply
 flips the numpy data.
 
 
-In contrast, `scil_volume_modify_voxel_order` modifies the image header's
-voxel order, but does not modify the data array.
+In contrast, `scil_volume_modify_voxel_order` permutes/flips the data array
+and updates the affine/header together so physical world coordinates are
+preserved.
 """
 
 import argparse

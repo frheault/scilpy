@@ -77,8 +77,7 @@ def main():
     simg = StatefulImage.load(args.in_odf, is_orientation=True,
                               sh_basis=sh_basis, is_legacy=is_legacy)
 
-    data = simg.to_voxel_direction(sh_basis=sh_basis,
-                                   is_legacy=is_legacy).astype(np.float32)
+    data = simg.get_fdata(dtype=np.float32)
 
     logging.info("Computing global SF threshold mask.")
     mask, global_max, threshold = compute_sf_threshold_mask(
@@ -99,9 +98,7 @@ def main():
     logging.info("Number of voxels in mask: {}".format(np.sum(mask)))
 
     # Save mask
-    mask_img = nib.Nifti1Image(mask.astype(np.uint8), simg.affine,
-                               simg.header)
-    nib.save(mask_img, args.out_mask)
+    StatefulImage.create_from(mask.astype(np.uint8), simg).save(args.out_mask)
 
 
 if __name__ == "__main__":

@@ -72,7 +72,7 @@ def _build_arg_parser():
     return p
 
 
-def _split_time_steps(b0, affine, header, output):
+def _split_time_steps(b0, ref_simg, output):
     fname, fext = split_name_with_nii(os.path.basename(output))
 
     multiple_b0 = b0.shape[-1] > 1
@@ -80,7 +80,7 @@ def _split_time_steps(b0, affine, header, output):
         out_name = os.path.join(
             os.path.dirname(os.path.abspath(output)),
             '{}_{}{}'.format(fname, t, fext)) if multiple_b0 else output
-        nib.save(nib.Nifti1Image(b0[..., t], affine, header), out_name)
+        StatefulImage.create_from(b0[..., t], ref_simg).save(out_name)
 
 
 def main():
@@ -119,7 +119,7 @@ def main():
         simg, gtab.b0s_mask, extract_in_cluster, strategy, args.block_size)
 
     if len(b0_volumes.shape) > 3 and not args.single_image:
-        _split_time_steps(b0_volumes, simg.affine, simg.header, args.out_b0)
+        _split_time_steps(b0_volumes, simg, args.out_b0)
     else:
         StatefulImage.create_from(b0_volumes, simg).save(args.out_b0)
 

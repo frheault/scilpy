@@ -189,7 +189,6 @@ def main():
     simg.to_ras()
 
     data = simg.get_fdata(dtype=np.float32)
-    affine = simg._original_affine
     bvals = simg.bvals
     bvecs = simg.world_bvecs
 
@@ -239,31 +238,35 @@ def main():
         FA = dkifit.fa
         FA[np.isnan(FA)] = 0
         FA = np.clip(FA, 0, 1)
-        nib.save(nib.Nifti1Image(FA.astype(np.float32), affine), args.dki_fa)
+        StatefulImage.create_from(FA.astype(np.float32), simg).save(
+            args.dki_fa)
 
     if args.dki_md:
         MD = dkifit.md
-        nib.save(nib.Nifti1Image(MD.astype(np.float32), affine), args.dki_md)
+        StatefulImage.create_from(MD.astype(np.float32), simg).save(
+            args.dki_md)
 
     if args.dki_ad:
         AD = dkifit.ad
-        nib.save(nib.Nifti1Image(AD.astype(np.float32), affine), args.dki_ad)
+        StatefulImage.create_from(AD.astype(np.float32), simg).save(
+            args.dki_ad)
 
     if args.dki_rd:
         RD = dkifit.rd
-        nib.save(nib.Nifti1Image(RD.astype(np.float32), affine), args.dki_rd)
+        StatefulImage.create_from(RD.astype(np.float32), simg).save(
+            args.dki_rd)
 
     if args.mk:
         MK = dkifit.mk(min_k, max_k)
-        nib.save(nib.Nifti1Image(MK.astype(np.float32), affine), args.mk)
+        StatefulImage.create_from(MK.astype(np.float32), simg).save(args.mk)
 
     if args.ak:
         AK = dkifit.ak(min_k, max_k)
-        nib.save(nib.Nifti1Image(AK.astype(np.float32), affine), args.ak)
+        StatefulImage.create_from(AK.astype(np.float32), simg).save(args.ak)
 
     if args.rk:
         RK = dkifit.rk(min_k, max_k)
-        nib.save(nib.Nifti1Image(RK.astype(np.float32), affine), args.rk)
+        StatefulImage.create_from(RK.astype(np.float32), simg).save(args.rk)
 
     if args.msk or args.msd:
         # Compute MSDKI
@@ -274,11 +277,13 @@ def main():
             MSK = msdki_fit.msk
             MSK[np.isnan(MSK)] = 0
             MSK = np.clip(MSK, min_k, max_k)
-            nib.save(nib.Nifti1Image(MSK.astype(np.float32), affine), args.msk)
+            StatefulImage.create_from(MSK.astype(np.float32), simg).save(
+                args.msk)
 
         if args.msd:
             MSD = msdki_fit.msd
-            nib.save(nib.Nifti1Image(MSD.astype(np.float32), affine), args.msd)
+            StatefulImage.create_from(MSD.astype(np.float32), simg).save(
+                args.msd)
 
     if args.dki_residual:
         S0 = np.mean(data[..., gtab.b0s_mask], axis=-1)
@@ -286,8 +291,8 @@ def main():
 
         R, _ = compute_residuals(data_p, data,
                                  b0s_mask=gtab.b0s_mask, mask=mask)
-        nib.save(nib.Nifti1Image(R.astype(np.float32), affine),
-                 args.dki_residual)
+        StatefulImage.create_from(R.astype(np.float32), simg).save(
+            args.dki_residual)
 
 
 if __name__ == "__main__":

@@ -131,11 +131,11 @@ def main():
 
     # Saving
     logging.info('Saving results...')
-    nib.save(nib.Nifti1Image(acc_data, sft_1.affine), out_acc_filename)
-    nib.save(nib.Nifti1Image(corr_data, sft_1.affine), out_corr_filename)
+    StatefulImage.create_from(acc_data, ref_simg).save(out_acc_filename)
+    StatefulImage.create_from(corr_data, ref_simg).save(out_corr_filename)
     if not args.skip_streamlines_distance:
-        nib.save(nib.Nifti1Image(diff_data, sft_1.affine), out_diff_filename)
-    nib.save(nib.Nifti1Image(heatmap, sft_1.affine), out_merge_filename)
+        StatefulImage.create_from(diff_data, ref_simg).save(out_diff_filename)
+    StatefulImage.create_from(heatmap, ref_simg).save(out_merge_filename)
 
 
 if __name__ == "__main__":

@@ -312,10 +312,11 @@ def main():
         logging.info("Loading ODF SH data.")
         odf_sh_simg = StatefulImage.load(
             args.in_odf, is_orientation=True,
-            sh_basis=sh_basis)
+            sh_basis=sh_basis, is_legacy=is_legacy)
         odf_sh_simg.reorient(seed_simg.axcodes)
         odf_sh_data = odf_sh_simg.to_voxel_direction(
-            sh_basis=sh_basis, nbr_processes=1).astype(np.float32)
+            sh_basis=sh_basis, is_legacy=is_legacy,
+            nbr_processes=1, is_peaks=False).astype(np.float32)
 
         odf_sh_res = odf_sh_simg.header.get_zooms()[:3]
         # Use identity affine for DataVolume to match voxel space tracking
@@ -359,16 +360,34 @@ def main():
             if cfg.get('propagator').lower() == 'odf':
                 filename = cfg['filename']
 
+                sh_basis_name = cfg.get('sh_basis', 'descoteaux07_legacy')
+                if sh_basis_name not in ['descoteaux07', 'descoteaux07_legacy',
+                                         'tournier07', 'tournier07_legacy']:
+                    logging.warning(
+                        "Invalid choice of sh_basis. You must choose between "
+                        "'descoteaux07', 'descoteaux07_legacy', 'tournier07', "
+                        "or 'tournier07_legacy'. \n"
+                        "Defaulting to 'descoteaux07_legacy'.")
+                    sh_basis_name = 'descoteaux07_legacy'
+                sh_basis = ('descoteaux07' if 'descoteaux07' in sh_basis_name
+                            else 'tournier07')
+                is_legacy = 'legacy' in sh_basis_name
+
                 # Load data if needed
                 if filename not in loaded_datasets:
-                    odf_sh_img = nib.load(filename)
-                    odf_sh_res = odf_sh_img.header.get_zooms()[:3]
-                    voxel_size = odf_sh_img.header.get_zooms()[0]
+                    odf_sh_simg = StatefulImage.load(
+                        filename, is_orientation=True,
+                        sh_basis=sh_basis, is_legacy=is_legacy)
+                    odf_sh_simg.reorient(seed_simg.axcodes)
+                    odf_sh_res = odf_sh_simg.header.get_zooms()[:3]
+                    voxel_size = odf_sh_simg.header.get_zooms()[0]
+                    odf_rap_data = odf_sh_simg.to_voxel_direction(
+                        sh_basis=sh_basis, is_legacy=is_legacy,
+                        nbr_processes=1, is_peaks=False).astype(np.float32)
                     # Use identity affine for DataVolume to match voxel space
                     # tracking
                     loaded_datasets[filename] = DataVolume(
-                        odf_sh_img.get_fdata(caching='unchanged', dtype=float),
-                        odf_sh_res, affine=np.eye(4),
+                        odf_rap_data, odf_sh_res, affine=np.eye(4),
                         interpolation=args.sh_interp)
                     if prev_res is not None and odf_sh_res != prev_res:
                         raise Exception(
@@ -381,15 +400,6 @@ def main():
                 algo = cfg.get('algo', args.algo)
                 theta = gm.math.radians(
                     get_theta(cfg.get('theta', args.theta), algo))
-                sh_basis_name = cfg.get('sh_basis', 'descoteaux07_legacy')
-                if sh_basis_name not in ['descoteaux07', 'descoteaux07_legacy', 'tournier07', 'tournier07_legacy']:
-                    logging.warning("Invalid choice of sh_basis. You must choose between "
-                                    "'descoteaux07', 'descoteaux07_legacy', 'tournier07', or 'tournier07_legacy'. \n"
-                                    "Defaulting to 'descoteaux07_legacy'.")
-                    sh_basis_name = 'descoteaux07_legacy'
-                sh_basis = ('descoteaux07' if 'descoteaux07' in sh_basis_name
-                            else 'tournier07')
-                is_legacy = 'legacy' in sh_basis_name
 
                 # Build propagator from rap_policies file
                 propagators[label] = ODFPropagator(
@@ -421,7 +431,8 @@ def main():
     # ------- INSTANTIATING RAP OBJECT -------
     if args.rap_mask:
         logging.info("Loading RAP mask.")
-        rap_img = nib.load(args.rap_mask)
+        rap_img = StatefulImage.load(args.rap_mask)
+        rap_img.reorient(seed_simg.axcodes)
         rap_mask_data = get_data_as_mask(rap_img)
         rap_mask_res = rap_img.header.get_zooms()[:3]
         # Use identity affine for DataVolume to match voxel space tracking
@@ -430,7 +441,8 @@ def main():
                                 interpolation=args.mask_interp)
     elif args.rap_labels:
         logging.info("Loading RAP labels.")
-        rap_label_img = nib.load(args.rap_labels)
+        rap_label_img = StatefulImage.load(args.rap_labels)
+        rap_label_img.reorient(seed_simg.axcodes)
 
         # Convert the rap_labels image to int if float
         if np.issubdtype(rap_label_img.get_data_dtype(), np.floating):
@@ -482,7 +494,7 @@ def main():
         tracker.save_rap_entry_exit_mask(args.rap_save_entry_exit, mask_simg)
 
     save_tractogram(zip(streamlines, seeds), tracts_format,
-                    odf_sh_simg, nbr_seeds, args.out_tractogram,
+                    mask_simg, nbr_seeds, args.out_tractogram,
                     args.min_length, args.max_length, None,
                     args.save_seeds, args.verbose,
                     space=Space.VOX, origin=Origin.NIFTI)

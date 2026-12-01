@@ -198,7 +198,7 @@ def main():
     # will not yield correct results. Tracking is performed in voxel space
     # in both the GPU and CPU cases.
     odf_sh_simg = StatefulImage.load(args.in_odf, is_orientation=True,
-                                     sh_basis=sh_basis)
+                                     sh_basis=sh_basis, is_legacy=is_legacy)
     if not np.allclose(np.mean(odf_sh_simg.header.get_zooms()[:3]),
                        odf_sh_simg.header.get_zooms()[0], atol=1e-03):
         parser.error(
@@ -211,7 +211,8 @@ def main():
 
     # ODF data
     odf_sh_data = odf_sh_simg.to_voxel_direction(
-        sh_basis=sh_basis, nbr_processes=1).astype(np.float32)
+        sh_basis=sh_basis, is_legacy=is_legacy,
+        nbr_processes=1).astype(np.float32)
 
     sf_mask = None
     if args.global_sf_rel_thr is not None or \

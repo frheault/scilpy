@@ -213,31 +213,19 @@ def main():
         # Append b0 images to SF
         sf = np.concatenate((data_b0, sf), axis=-1)
 
-    # Save new bvals
-    if args.out_bval:
+    # Save new bvals / bvecs in the original voxel space for FSL compatibility.
+    simg_out = StatefulImage.create_from(sf, simg_sh)
+    if args.out_bvec:
+        full_world_bvecs = np.zeros((len(new_bvecs), 3))
+        start_idx = data_b0.shape[-1] if args.in_b0 else 0
+        full_world_bvecs[start_idx:] = sphere.vertices
+        simg_out.attach_world_gradients(new_bvals, full_world_bvecs)
+        simg_out.save_gradients(args.out_bval, args.out_bvec)
+    elif args.out_bval:
         np.savetxt(args.out_bval, np.array(new_bvals)[None, :], fmt='%.3f')
 
-    # Save new bvecs
-    if args.out_bvec:
-        # We need to save bvecs in the original voxel space for FSL compatibility.
-        # If we used a sphere from bvecs, they were world_bvecs.
-        # We should use simg_sh to transform them back.
-        if not args.sphere:
-            # Reconstruct world bvecs with b0s if necessary
-            full_world_bvecs = np.zeros((len(new_bvecs), 3))
-            start_idx = data_b0.shape[-1] if args.in_b0 else 0
-            full_world_bvecs[start_idx:] = sphere.vertices
-
-            # Use a dummy StatefulImage to save them in voxel space
-            simg_out = StatefulImage.create_from(sf, simg_sh)
-            simg_out.attach_world_gradients(
-                new_bvals, full_world_bvecs)
-            simg_out.save_gradients(args.out_bval, args.out_bvec)
-        else:
-            np.savetxt(args.out_bvec, new_bvecs.T, fmt='%.8f')
-
     # Save SF
-    StatefulImage.create_from(sf, simg_sh).save(args.out_sf)
+    simg_out.save(args.out_sf)
 
 
 if __name__ == "__main__":

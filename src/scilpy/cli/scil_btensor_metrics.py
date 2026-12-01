@@ -180,7 +180,6 @@ def main():
     # Loading
     simg = StatefulImage.load(args.in_dwis[0])
     simg.to_ras()
-    affine = simg.affine
 
     # Note. This script does not currently allow using a separate b0_threshold
     # for the b0s. Using the tolerance. To change this, we would have to
@@ -224,20 +223,24 @@ def main():
     microFA = np.clip(microFA, 0, 1)
 
     if args.md:
-        nib.save(nib.Nifti1Image(parameters[..., 1].astype(np.float32),
-                                 affine), args.md)
+        StatefulImage.create_from(
+            parameters[..., 1].astype(np.float32), simg).save(args.md)
     if args.ufa:
-        nib.save(nib.Nifti1Image(microFA.astype(np.float32), affine), args.ufa)
+        StatefulImage.create_from(
+            microFA.astype(np.float32), simg).save(args.ufa)
     if args.op:
         OP = np.sqrt((3 * (microFA ** (-2)) - 2) / (3 * (FA ** (-2)) - 2))
         OP[microFA < FA] = 0
-        nib.save(nib.Nifti1Image(OP.astype(np.float32), affine), args.op)
+        StatefulImage.create_from(OP.astype(np.float32), simg).save(args.op)
     if args.mk_i:
-        nib.save(nib.Nifti1Image(MK_I.astype(np.float32), affine), args.mk_i)
+        StatefulImage.create_from(
+            MK_I.astype(np.float32), simg).save(args.mk_i)
     if args.mk_a:
-        nib.save(nib.Nifti1Image(MK_A.astype(np.float32), affine), args.mk_a)
+        StatefulImage.create_from(
+            MK_A.astype(np.float32), simg).save(args.mk_a)
     if args.mk_t:
-        nib.save(nib.Nifti1Image(MK_T.astype(np.float32), affine), args.mk_t)
+        StatefulImage.create_from(
+            MK_T.astype(np.float32), simg).save(args.mk_t)
 
 
 if __name__ == "__main__":

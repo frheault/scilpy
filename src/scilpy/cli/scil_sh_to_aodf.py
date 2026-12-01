@@ -142,7 +142,9 @@ def main():
     sh_basis, is_legacy = parse_sh_basis_arg(args)
     sh_simg = StatefulImage.load(args.in_sh, is_orientation=True,
                                  sh_basis=sh_basis, is_legacy=is_legacy)
-    data = sh_simg.get_fdata(dtype=np.float32)
+    data = sh_simg.to_voxel_direction(
+        data=sh_simg.get_fdata(dtype=np.float32),
+        sh_basis=sh_basis, is_legacy=is_legacy, is_peaks=False)
     sh_order, full_basis = get_sh_order_and_fullness(data.shape[-1])
 
     t0 = time.perf_counter()
@@ -176,6 +178,10 @@ def main():
 
     t1 = time.perf_counter()
     logging.info('Elapsed time (s): {0}'.format(t1 - t0))
+
+    asym_sh = sh_simg.to_world_direction(
+        data=asym_sh.astype(np.float32),
+        sh_basis=sh_basis, is_legacy=is_legacy, is_peaks=False)
 
     logging.info('Saving filtered SH to file {0}.'.format(args.out_sh))
     StatefulImage.create_from(

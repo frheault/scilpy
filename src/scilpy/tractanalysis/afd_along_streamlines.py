@@ -90,9 +90,10 @@ def _afd_and_rd_sums_along_streamlines(sft, fodf, fodf_basis,
     sft.to_corner()
 
     # SH coefficients are evaluated against sphere.vertices, which are in
-    # world orientation. Streamline segments are in voxel space, so bring
-    # them to world orientation before matching against the sphere.
-    to_world_rotation = StatefulImage._get_rotation_matrix(fodf.affine)
+    # world orientation. Streamline segments are in voxel space, so transform
+    # them with the linear part of the affine (accounting for anisotropic
+    # voxel sizes) before matching against the sphere.
+    vox_to_world_linear = fodf.affine[:3, :3]
 
     fodf_data = fodf.get_fdata(dtype=np.float32)
     order = find_order_from_nb_coeff(fodf_data)
@@ -123,11 +124,12 @@ def _afd_and_rd_sums_along_streamlines(sft, fodf, fodf_basis,
         segments = segments[non_zero_lengths]
         seg_lengths = seg_lengths[non_zero_lengths]
 
-        # Find closest point on sphere. segments are in voxel space, rotate
+        # Find closest point on sphere. segments are in voxel space, transform
         # to world orientation to compare against sphere.vertices.
-        world_segments = np.dot(segments, to_world_rotation.T)
+        world_segments = np.dot(segments, vox_to_world_linear.T)
+        world_seg_lengths = np.linalg.norm(world_segments, axis=1)
         cos_angle = (np.dot(world_segments, sphere.vertices.T).T /
-                     (seg_lengths * sphere_norm)).T
+                     (world_seg_lengths * sphere_norm)).T
         angles = np.arccos(cos_angle)
         sorted_angles = np.argsort(angles, axis=1)
         closest_vertex_indices = sorted_angles[:, 0]

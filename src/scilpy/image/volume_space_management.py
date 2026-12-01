@@ -21,8 +21,8 @@ class DataVolume(object):
     Class to access/interpolate data from nibabel object
     """
 
-    def __init__(self, data, voxres, affine=None, interpolation=None,
-                 must_be_3d=False):
+    def __init__(self, data, voxres, interpolation=None, must_be_3d=False,
+                 affine=None):
         """
         Parameters
         ----------
@@ -30,14 +30,14 @@ class DataVolume(object):
             The data, ex, loaded from nibabel img.get_fdata().
         voxres: np.array(3,)
             The pixel resolution, ex, using img.header.get_zooms()[:3].
-        affine: np.array(4,4)
-            The affine matrix mapping voxel coordinates to RASMM.
         interpolation: str or None
             The interpolation choice amongst "trilinear" or "nearest". If
             None, functions getting a coordinate in mm instead of voxel
             coordinates are not available.
         must_be_3d: bool
             If True, dataset can't be 4D.
+        affine: np.array(4,4), optional
+            The affine matrix mapping voxel coordinates to RASMM.
         """
         self.interpolation = interpolation
         if self.interpolation:
@@ -398,10 +398,10 @@ class DataVolume(object):
         if self.inv_affine is None:
             raise ValueError("Affine matrix is required for RASMM space.")
 
-        vox_corner = np.dot(self.inv_affine, [x, y, z, 1])[:3]
-        if origin == Origin('center'):
-            return vox_corner - 0.5
-        return vox_corner
+        vox_center = np.dot(self.inv_affine, [x, y, z, 1])[:3]
+        if origin == Origin('corner'):
+            return vox_center + 0.5
+        return vox_center
 
     def vox_to_rasmm(self, x, y, z, origin):
         """
@@ -422,8 +422,8 @@ class DataVolume(object):
         if self.affine is None:
             raise ValueError("Affine matrix is required for RASMM space.")
 
-        if origin == Origin('center'):
-            x, y, z = x + 0.5, y + 0.5, z + 0.5
+        if origin == Origin('corner'):
+            x, y, z = x - 0.5, y - 0.5, z - 0.5
 
         return np.dot(self.affine, [x, y, z, 1])[:3]
 

@@ -3,6 +3,7 @@ import multiprocessing
 import numpy as np
 
 from dipy.io.streamline import load_tractogram
+from dipy.io.utils import get_reference_info
 
 from scilpy.io.streamlines import rebind_sft_to_simg
 from scilpy.tractanalysis.voxel_boundary_intersection import\
@@ -114,12 +115,15 @@ def fixel_density(peaks, bundles, ref, dps_key=None, max_theta=45,
                 _fixel_density_single_bundle(bundle, ref, peaks, max_theta,
                                              dps_key))
     else:
+        # Pass lightweight spatial reference metadata instead of pickling the
+        # full 4D StatefulImage alongside `peaks` for every bundle.
+        ref_info = get_reference_info(ref)
         pool = multiprocessing.Pool(nbr_processes)
         results = pool.map(_fixel_density_parallel,
                            zip(itertools.repeat(peaks),
                                itertools.repeat(max_theta),
                                itertools.repeat(dps_key),
-                               itertools.repeat(ref),
+                               itertools.repeat(ref_info),
                                bundles))
         pool.close()
         pool.join()

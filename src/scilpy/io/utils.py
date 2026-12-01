@@ -1272,19 +1272,19 @@ def get_default_screenshotting_data(args, peaks=True):
     peaks_imgs: List[nibabel.Nifti1Image]
         List of peaks images.
     """
-    volume_img = nib.load(args.volume)
+    volume_img = StatefulImage.load(args.volume)
 
     transparency_img = None
     if args.transparency:
-        transparency_img = nib.load(args.transparency)
+        transparency_img = StatefulImage.load(args.transparency)
 
     labelmap_img = None
     if args.labelmap:
-        labelmap_img = nib.load(args.labelmap)
+        labelmap_img = StatefulImage.load(args.labelmap)
 
     ovl_imgs, ovl_colors = None, None
     if args.overlays:
-        ovl_imgs = [nib.load(f) for f in args.overlays]
+        ovl_imgs = [StatefulImage.load(f) for f in args.overlays]
 
         if args.overlays_colors is not None:
             if len(args.overlays_colors) == 3:
@@ -1300,8 +1300,6 @@ def get_default_screenshotting_data(args, peaks=True):
         peaks_imgs = []
         for f in args.peaks:
             simg = StatefulImage.load(f, is_orientation=True)
-            # For screenshotting, we want the data in voxel space
-            # as the screenshotting actors currently assume voxel space.
             peaks_imgs.append(simg)
 
     return (volume_img,

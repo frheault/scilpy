@@ -239,21 +239,23 @@ def rotate_sh(sh_coeffs, rotation_matrix, basis_type='descoteaux07',
 
     sh_order, full_basis = get_sh_order_and_fullness(sh_coeffs.shape[-1])
 
-    if nbr_processes is None or nbr_processes <= 0:
-        nbr_processes = 1
-
-    # Dense sphere to minimize aliasing/error
-
-    # Level 5 octahedron subdivision gives 1026 vertices.
+    # Level 5 octahedron subdivision gives 1026 vertices to minimize aliasing.
     sphere = create_unit_sphere(recursion_level=5)
 
-    # To rotate the function f by R, we want g(x) = f(R^-1 x).
-    # We sample g at points x_j (the sphere vertices).
-    # g(x_j) = f(R^-1 x_j).
-    # R^-1 x_j are the "rotated" sphere vertices.
+    # To rotate f by R, g(x) = f(R^-1 x). Precompute the linear operator
+    # M = B_rot @ invB_orig of shape (N_sh, N_sh) once instead of evaluating
+    # SF on 1026 vertices per chunk.
     inv_R = np.linalg.inv(rotation_matrix)
-    rotated_xyz = np.dot(sphere.vertices, inv_R.T)
-    rotated_sphere = Sphere(xyz=rotated_xyz)
+    rotated_sphere = Sphere(xyz=np.dot(sphere.vertices, inv_R.T))
+
+    B_rot, _ = sh_to_sf_matrix(rotated_sphere, sh_order_max=sh_order,
+                               basis_type=basis_type, full_basis=full_basis,
+                               legacy=is_legacy, return_inv=False)
+    _, invB_orig = sh_to_sf_matrix(sphere, sh_order_max=sh_order,
+                                   basis_type=basis_type,
+                                   full_basis=full_basis, legacy=is_legacy,
+                                   return_inv=True)
+    rot_mat = np.dot(B_rot, invB_orig).astype(sh_coeffs.dtype)
 
     # Handle 1D vs 4D data
     original_shape = sh_coeffs.shape
@@ -272,33 +274,8 @@ def rotate_sh(sh_coeffs, rotation_matrix, basis_type='descoteaux07',
     CHUNK_SIZE = 50000
     for start_idx in range(0, num_non_zero, CHUNK_SIZE):
         end_idx = min(start_idx + CHUNK_SIZE, num_non_zero)
-
         chunk_idx = tuple(idx[start_idx:end_idx] for idx in indices)
-        sh_chunk = sh_coeffs[chunk_idx]
-
-        # Sample original SH at rotated positions
-        # Use scilpy's convert_sh_to_sf for memory efficiency (masking)
-        sf_chunk = convert_sh_to_sf(
-            sh_chunk.astype(np.float32),
-            rotated_sphere,
-            input_basis=basis_type,
-            input_full_basis=full_basis,
-            is_input_legacy=is_legacy,
-            mask=None,
-            dtype="float32",
-            nbr_processes=nbr_processes)
-
-        # Fit these values back to SH using the ORIGINAL sphere (the canonical
-        # basis)
-        rotated_sh_chunk = sf_to_sh(
-            sf_chunk,
-            sphere,
-            sh_order_max=sh_order,
-            basis_type=basis_type,
-            full_basis=full_basis,
-            legacy=is_legacy)
-
-        sh_coeffs[chunk_idx] = rotated_sh_chunk.astype(sh_coeffs.dtype)
+        sh_coeffs[chunk_idx] = np.dot(sh_coeffs[chunk_idx], rot_mat)
 
     if len(original_shape) == 1:
         return sh_coeffs.reshape(-1)
@@ -754,10 +731,10 @@ def convert_sh_basis(shm_coeff, sphere, mask=None,
 
     data_shape = shm_coeff.shape
     if mask is None:
-        mask = np.sum(shm_coeff, axis=-1).astype(bool)
+        mask = np.any(shm_coeff, axis=-1)
 
     nbr_processes = multiprocessing.cpu_count() \
-        if nbr_processes is None or nbr_processes < 0 else nbr_processes
+        if nbr_processes is None or nbr_processes <= 0 else nbr_processes
 
     # Ravel the first N-1 dimensions while keeping the last one intact.
     shm_coeff = shm_coeff[mask].reshape(
@@ -773,7 +750,8 @@ def convert_sh_basis(shm_coeff, sphere, mask=None,
 
         pool = multiprocessing.Pool(nbr_processes)
         chunk_len = np.cumsum([0] + [len(c) for c in shm_coeff_chunks])
-        tmp_shm_coeff_array = np.zeros((np.count_nonzero(mask), data_shape[3]))
+        tmp_shm_coeff_array = np.zeros(
+            (np.count_nonzero(mask), data_shape[-1]))
 
         for i, new_shm_coeff in pool.imap_unordered(
             _convert_sh_basis_parallel,
@@ -807,7 +785,7 @@ def _convert_sh_to_sf_loop(sh, new_output_dim, B_in):
     See convert_sh_to_sf for more information.
     """
     # Data: Ravelled 4D data. Shape [N, X] where N is the number of voxels.
-    sf = np.dot(sh, B_in).astype(np.float32)
+    sf = np.dot(sh, B_in).astype(B_in.dtype, copy=False)
 
     return sf
 
@@ -840,13 +818,13 @@ def convert_sh_to_sf(shm_coeff, sphere, mask=None, dtype="float32",
     is_input_legacy : bool, optional
         Whether the input basis is in its legacy form.
     nbr_processes: int, optional
-        The number of subprocesses to use.
-        Default: multiprocessing.cpu_count()
+        The number of subprocesses to use. If None or <= 0, uses
+        multiprocessing.cpu_count().
 
     Returns
     -------
-    shm_coeff_array : np.ndarray
-        Spherical harmonic coefficients in the desired basis.
+    sf_array : np.ndarray
+        Spherical function values evaluated on `sphere`.
     """
     assert dtype in ["float32", "float64"], "Only `float32` and `float64` " \
                                             "should be used."
@@ -861,7 +839,7 @@ def convert_sh_to_sf(shm_coeff, sphere, mask=None, dtype="float32",
 
     data_shape = shm_coeff.shape
     if mask is None:
-        mask = np.sum(shm_coeff, axis=-1).astype(bool)
+        mask = np.any(shm_coeff, axis=-1)
 
     nbr_processes = multiprocessing.cpu_count() if nbr_processes is None \
         or nbr_processes <= 0 else nbr_processes

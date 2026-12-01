@@ -124,7 +124,8 @@ def screenshot_peaks(img, orientation, slice_ids, size, mask_img=None):
         mask = mask_img.get_fdata().astype(bool)
 
     if isinstance(img, StatefulImage):
-        data = img.to_voxel_direction()
+        data = img.to_voxel_direction(
+            data=img.get_fdata(dtype=np.float32), is_peaks=True)
     else:
         data = img.get_fdata()
 

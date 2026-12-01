@@ -174,9 +174,14 @@ class Tracker(object):
                     mask_data[vox_coord[0], vox_coord[1], vox_coord[2]], coord_type)
 
         # Create nifti image and save
-        mask_img = nib.Nifti1Image(mask_data, reference_img.affine,
-                                   reference_img.header)
-        nib.save(mask_img, output_path)
+        from scilpy.io.stateful_image import StatefulImage
+        if isinstance(reference_img, StatefulImage):
+            StatefulImage.create_from(mask_data, reference_img).save(
+                output_path)
+        else:
+            mask_img = nib.Nifti1Image(mask_data, reference_img.affine,
+                                       reference_img.header)
+            nib.save(mask_img, output_path)
 
         entry_count = sum(1 for _, t in self.rap_entry_exit_coords if t == 1)
         exit_count = sum(1 for _, t in self.rap_entry_exit_coords if t == 2)

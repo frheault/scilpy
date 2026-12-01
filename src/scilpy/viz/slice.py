@@ -172,7 +172,8 @@ def create_peaks_slicer(data, orientation, slice_index, *, peak_values=None,
     """
 
     if isinstance(data, StatefulImage):
-        data = data.to_voxel_direction()
+        data = data.to_voxel_direction(
+            data=data.get_fdata(dtype=np.float32), is_peaks=True)
 
     # Reshape peaks volume to XxYxZxNx3
     data = data.reshape(data.shape[:3] + (-1, 3))
@@ -263,10 +264,14 @@ def create_odf_slicer(sh_fodf, orientation, slice_index, sphere, sh_order,
     """
 
     if isinstance(sh_fodf, StatefulImage):
-        sh_fodf = sh_fodf.to_voxel_direction(sh_basis=sh_basis)
+        sh_fodf = sh_fodf.to_voxel_direction(
+            data=sh_fodf.get_fdata(dtype=np.float32),
+            sh_basis=sh_basis, is_legacy=is_legacy, is_peaks=False)
 
     if isinstance(sh_variance, StatefulImage):
-        sh_variance = sh_variance.to_voxel_direction(sh_basis=sh_basis)
+        sh_variance = sh_variance.to_voxel_direction(
+            data=sh_variance.get_fdata(dtype=np.float32),
+            sh_basis=sh_basis, is_legacy=is_legacy, is_peaks=False)
 
     # Subdivide the spheres if nb_subdivide is provided
     if nb_subdivide is not None:
@@ -330,7 +335,8 @@ def create_bingham_slicer(data, orientation, slice_index,
     """
 
     if isinstance(data, StatefulImage):
-        data = data.to_voxel_direction()
+        data = data.to_voxel_direction(
+            data=data.get_fdata(dtype=np.float32))
 
     shape = data.shape
     if len(shape) != 5:

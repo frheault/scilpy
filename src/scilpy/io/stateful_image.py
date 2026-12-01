@@ -83,6 +83,10 @@ class StatefulImage(nib.Nifti1Image):
         is_orientation : bool, optional
             Whether the image contains directional data (SH, Peaks, SF).
             Default is False.
+        sh_basis : str, optional
+            SH basis for directional data. Default is 'descoteaux07'.
+        is_legacy : bool, optional
+            Whether the SH basis is legacy. Default is True.
 
         Returns
         -------
@@ -151,19 +155,24 @@ class StatefulImage(nib.Nifti1Image):
         if is_legacy is None:
             is_legacy = self.is_legacy
 
+        R = self._get_rotation_matrix(self.affine).T
+
         if data is None:
             if not self.is_orientation:
                 raise ValueError("Image is not marked as directional.")
 
             data = self.get_fdata(dtype=np.float32)
-            R = self._get_rotation_matrix(self.affine).T
+            if np.allclose(R, np.eye(3), atol=1e-6):
+                return data
             rotated_data = self._rotate_direction_data(
                 data, R, sh_basis=sh_basis, is_legacy=is_legacy,
                 nbr_processes=nbr_processes, is_peaks=is_peaks)
             self._dataobj = rotated_data
+            self.uncache()
             return rotated_data
 
-        R = self._get_rotation_matrix(self.affine).T
+        if np.allclose(R, np.eye(3), atol=1e-6):
+            return data
         return self._rotate_direction_data(data, R, sh_basis=sh_basis,
                                            is_legacy=is_legacy,
                                            nbr_processes=nbr_processes,
@@ -200,19 +209,24 @@ class StatefulImage(nib.Nifti1Image):
         if is_legacy is None:
             is_legacy = self.is_legacy
 
+        R = self._get_rotation_matrix(self.affine)
+
         if data is None:
             if not self.is_orientation:
                 raise ValueError("Image is not marked as directional.")
 
             data = self.get_fdata(dtype=np.float32)
-            R = self._get_rotation_matrix(self.affine)
+            if np.allclose(R, np.eye(3), atol=1e-6):
+                return data
             rotated_data = self._rotate_direction_data(
                 data, R, sh_basis=sh_basis, is_legacy=is_legacy,
                 nbr_processes=nbr_processes, is_peaks=is_peaks)
             self._dataobj = rotated_data
+            self.uncache()
             return rotated_data
 
-        R = self._get_rotation_matrix(self.affine)
+        if np.allclose(R, np.eye(3), atol=1e-6):
+            return data
         return self._rotate_direction_data(data, R, sh_basis=sh_basis,
                                            is_legacy=is_legacy,
                                            nbr_processes=nbr_processes,
@@ -298,16 +312,7 @@ class StatefulImage(nib.Nifti1Image):
         current_axcodes = self.axcodes[:3]
         target_axcodes = self._original_axcodes[:3]
 
-        # 1. Handle directional data
-        if self.is_orientation:
-            data = self.get_fdata(dtype=np.float32)
-
-            # Create a temporary image for reorientation
-            temp_img = nib.Nifti1Image(data, self.affine, self.header)
-        else:
-            temp_img = self
-
-        # 2. Reorient voxels to original orientation
+        # Reorient voxels to original orientation
         if current_axcodes != target_axcodes:
             start_ornt = nib.orientations.axcodes2ornt(current_axcodes)
             target_ornt = nib.orientations.axcodes2ornt(target_axcodes)
@@ -315,9 +320,9 @@ class StatefulImage(nib.Nifti1Image):
                                                         target_ornt)
             # Use Nifti1Image.as_reoriented to get a temporary object
             # in the original orientation for saving.
-            final_img = temp_img.as_reoriented(transform)
+            final_img = self.as_reoriented(transform)
         else:
-            final_img = temp_img
+            final_img = self
 
         nib.save(final_img, filename)
 
@@ -371,12 +376,20 @@ class StatefulImage(nib.Nifti1Image):
         target_is_legacy = (is_legacy if is_legacy is not None
                             else reference.is_legacy)
 
+        orig_dims = reference._original_dimensions
+        if orig_dims is not None and len(orig_dims) != source_img.ndim:
+            orig_dims = orig_dims[:3] + source_img.shape[3:]
+        orig_zooms = reference._original_voxel_sizes
+        if orig_zooms is not None and len(orig_zooms) != source_img.ndim:
+            orig_zooms = (orig_zooms[:3]
+                          + source_img.header.get_zooms()[3:])
+
         simg = StatefulImage(
             source_img.dataobj, source_img.affine,
             header=source_img.header,
             original_affine=reference._original_affine,
-            original_dimensions=reference._original_dimensions,
-            original_voxel_sizes=reference._original_voxel_sizes,
+            original_dimensions=orig_dims,
+            original_voxel_sizes=orig_zooms,
             original_axcodes=reference._original_axcodes,
             sh_basis=target_sh_basis,
             is_legacy=target_is_legacy,
@@ -518,6 +531,8 @@ class StatefulImage(nib.Nifti1Image):
             raise ValueError("bvals and bvecs must have the same length.")
 
         # Validate against image data
+        if self.ndim < 4:
+            raise ValueError("Gradients can only be attached to 4D images.")
         if len(self._bvals) != self.shape[3]:
             raise ValueError(f"Number of gradients ({len(self._bvals)}) does "
                              f"not match number of volumes ({self.shape[3]}).")
@@ -564,6 +579,11 @@ class StatefulImage(nib.Nifti1Image):
         if len(self._bvals) != len(self._world_bvecs):
             raise ValueError(
                 "bvals and world_bvecs must have the same length.")
+        if self.ndim < 4:
+            raise ValueError("Gradients can only be attached to 4D images.")
+        if len(self._bvals) != self.shape[3]:
+            raise ValueError(f"Number of gradients ({len(self._bvals)}) does "
+                             f"not match number of volumes ({self.shape[3]}).")
 
         # Normalize
         norms = np.linalg.norm(self._world_bvecs, axis=1)
@@ -652,8 +672,7 @@ class StatefulImage(nib.Nifti1Image):
         if target_axcodes is None:
             raise ValueError("Axis codes cannot be None.")
 
-        # Ensure target_axcodes has the same number of dimensions as self.shape
-        # by padding with unique placeholder codes if necessary.
+        # Use only the 3 spatial axis codes.
         target_axcodes = tuple(target_axcodes[:3])
 
         validate_voxel_order(target_axcodes, dimensions=3)
@@ -674,6 +693,7 @@ class StatefulImage(nib.Nifti1Image):
         self._dataobj = reoriented_img.dataobj
         self._affine = reoriented_img.affine
         self._header = reoriented_img.header
+        self.uncache()
 
     def to_ras(self):
         """Convenience method to reorient in-memory data to RAS."""
@@ -744,7 +764,8 @@ class StatefulImage(nib.Nifti1Image):
         """Return a string representation including orientation information."""
         base_str = super().__str__()
         current_axcodes = self.axcodes
-        reoriented = current_axcodes != self._original_axcodes
+        reoriented = (self._original_axcodes is not None and
+                      current_axcodes[:3] != self._original_axcodes[:3])
 
         orientation_info = (
             f"Reorientation Information:\n"

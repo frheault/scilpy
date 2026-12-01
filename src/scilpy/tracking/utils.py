@@ -271,6 +271,7 @@ def save_tractogram(
         affine_mod = ref_img.affine.copy()
         affine_ori = ref_img.affine.copy()
         original_voxel_size = voxel_size
+    inv_affine_ori = np.linalg.inv(affine_ori)
 
     def tracks_generator_wrapper():
         # If streamlines_generator is a callable, call it to get a new
@@ -290,10 +291,13 @@ def save_tractogram(
             # 1. Get to RASMM (physical world space) for filtering and
             # compression
             if space == Space.VOX:
-                strl_rasmm = nib.affines.apply_affine(affine_mod, strl)
+                strl_vox = strl - 0.5 if origin == Origin.TRACKVIS else strl
+                strl_rasmm = nib.affines.apply_affine(affine_mod, strl_vox)
             elif space == Space.VOXMM:
-                strl_rasmm = nib.affines.apply_affine(
-                    affine_mod, strl / voxel_size)
+                strl_vox = strl / voxel_size
+                if origin == Origin.TRACKVIS:
+                    strl_vox = strl_vox - 0.5
+                strl_rasmm = nib.affines.apply_affine(affine_mod, strl_vox)
             elif space == Space.RASMM:
                 strl_rasmm = strl
             else:
@@ -312,7 +316,7 @@ def save_tractogram(
                 if tracts_format is TrkFile:
                     # TRK expects VOXMM relative to original orientation
                     strl_vox = nib.affines.apply_affine(
-                        np.linalg.inv(affine_ori), strl_rasmm)
+                        inv_affine_ori, strl_rasmm)
                     # Add half-voxel shift to go from scilpy center-origin
                     # to nibabel corner-origin in voxmm.
                     strl_to_save = (strl_vox + 0.5) * original_voxel_size
@@ -405,13 +409,12 @@ def get_direction_getter(img_data, algo, sphere, sub_sphere, theta, sh_basis,
 
     # Theta depends on user choice and algorithm
     theta = get_theta(theta, algo)
-    is_peaks = is_data_peaks(img_data)
-    if is_peaks:
-        logging.warning(
-            'Input detected as peaks. Input should be fodf for '
-            'det/prob/ptt, verify input just in case.')
 
     if algo in ['det', 'prob', 'ptt']:
+        if is_data_peaks(img_data):
+            logging.warning(
+                'Input detected as peaks. Input should be fodf for '
+                'det/prob/ptt, verify input just in case.')
         kwargs = {}
         if algo == 'ptt':
             dg_class = PTTDirectionGetter

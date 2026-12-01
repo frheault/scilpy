@@ -11,7 +11,7 @@ class SeedGenerator:
     Class to get seeding positions.
 
     Generated seeds are in the specified space (default Space.VOX) and
-    origin (default Origin.CENTER). For tracking in physical space,
+    origin (default Origin.NIFTI). For tracking in physical space,
     Space.RASMM should be used.
     """
 
@@ -59,8 +59,8 @@ class SeedGenerator:
 
     def get_next_pos(self, random_generator, shuffled_indices, which_seed):
         """
-        Generate the next seed position (Space=voxmm, origin=corner).
-        See self.init()_generator to get the generator and shuffled_indices.
+        Generate the next seed position in `self.space` and `self.origin`.
+        See self.init_generator to get the generator and shuffled_indices.
 
         To be used with self.n_repeats, we suppose that sequential
         get_next_pos calls are used with sequentials values of which_seed.
@@ -79,7 +79,7 @@ class SeedGenerator:
         Return
         ------
         seed_pos: tuple
-            Position of next seed expressed in mm.
+            Position of next seed in `self.space` and `self.origin`.
         """
         nb_seed_voxels = len(self.seeds_vox_corner)
 
@@ -114,10 +114,9 @@ class SeedGenerator:
         elif self.space == Space.VOXMM:
             return x * self.voxres[0], y * self.voxres[1], z * self.voxres[2]
         elif self.space == Space.RASMM:
-            # If origin is center, we need to add 0.5 to get back to corner
-            # before applying the affine.
-            if self.origin == Origin('center'):
-                x, y, z = x + 0.5, y + 0.5, z + 0.5
+            # NIfTI affine maps voxel-center (Origin.NIFTI) to RASMM.
+            if self.origin == Origin('corner'):
+                x, y, z = x - 0.5, y - 0.5, z - 0.5
             return np.dot(self.affine, [x, y, z, 1])[:3]
         else:
             raise ValueError("Space should be a choice of Dipy Space.")
@@ -217,10 +216,9 @@ class SeedGenerator:
                         y * self.voxres[1],
                         z * self.voxres[2]]
             elif self.space == Space.RASMM:
-                # If origin is center, we need to add 0.5 to get back to corner
-                # before applying the affine.
-                if self.origin == Origin('center'):
-                    x, y, z = x + 0.5, y + 0.5, z + 0.5
+                # NIfTI affine maps voxel-center (Origin.NIFTI) to RASMM.
+                if self.origin == Origin('corner'):
+                    x, y, z = x - 0.5, y - 0.5, z - 0.5
                 seed = np.dot(self.affine, [x, y, z, 1])[:3]
             else:
                 raise ValueError("Space should be a choice of Dipy Space.")

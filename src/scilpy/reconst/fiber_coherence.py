@@ -76,20 +76,17 @@ def find_best_gradient_correction(data, bvals, bvecs, fa, mask,
     transforms = generate_coherence_transforms()
     min_signal = np.min(data[data > 0])
 
+    # WLS DTI is equivariant under orthogonal sign-flip/permutation transforms
+    # t (principal eigenvector transforms as peaks @ t). Fit once and rotate.
+    gtab = gradient_table(bvals, bvecs=bvecs, b0_threshold=b0_threshold)
+    tenmodel = TensorModel(gtab, fit_method='WLS', min_signal=min_signal)
+    base_peaks = tenmodel.fit(data, mask=mask).evecs[..., 0]
+
     best_coherence = -1
     best_t = None
     iterator = tqdm(transforms) if verbose else transforms
     for t in iterator:
-        bvecs_candidate = np.dot(bvecs, t)
-        gtab_candidate = gradient_table(bvals, bvecs=bvecs_candidate,
-                                        b0_threshold=b0_threshold)
-        tenmodel_candidate = TensorModel(gtab_candidate, fit_method='WLS',
-                                         min_signal=min_signal)
-        tenfit_candidate = tenmodel_candidate.fit(data, mask=mask)
-
-        # evecs is (X, Y, Z, 3, 3), evecs[..., 0] is the first eigenvector
-        # (principal direction).
-        peaks = tenfit_candidate.evecs[..., 0]
+        peaks = np.dot(base_peaks, t)
         coherence = compute_fiber_coherence(peaks, fa)
 
         if coherence > best_coherence:

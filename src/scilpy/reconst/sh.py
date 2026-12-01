@@ -248,9 +248,9 @@ def rotate_sh(sh_coeffs, rotation_matrix, basis_type='descoteaux07',
     inv_R = np.linalg.inv(rotation_matrix)
     rotated_sphere = Sphere(xyz=np.dot(sphere.vertices, inv_R.T))
 
-    B_rot, _ = sh_to_sf_matrix(rotated_sphere, sh_order_max=sh_order,
-                               basis_type=basis_type, full_basis=full_basis,
-                               legacy=is_legacy, return_inv=False)
+    B_rot = sh_to_sf_matrix(rotated_sphere, sh_order_max=sh_order,
+                            basis_type=basis_type, full_basis=full_basis,
+                            legacy=is_legacy, return_inv=False)
     _, invB_orig = sh_to_sf_matrix(sphere, sh_order_max=sh_order,
                                    basis_type=basis_type,
                                    full_basis=full_basis, legacy=is_legacy,

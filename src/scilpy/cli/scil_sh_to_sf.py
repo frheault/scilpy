@@ -219,7 +219,9 @@ def main():
         full_world_bvecs = np.zeros((len(new_bvecs), 3))
         start_idx = data_b0.shape[-1] if args.in_b0 else 0
         full_world_bvecs[start_idx:] = sphere.vertices
-        simg_out.attach_world_gradients(new_bvals, full_world_bvecs)
+        bvals_for_attach = (new_bvals if len(new_bvals) == len(full_world_bvecs)
+                            else np.zeros(len(full_world_bvecs)))
+        simg_out.attach_world_gradients(bvals_for_attach, full_world_bvecs)
         simg_out.save_gradients(args.out_bval, args.out_bvec)
     elif args.out_bval:
         np.savetxt(args.out_bval, np.array(new_bvals)[None, :], fmt='%.3f')

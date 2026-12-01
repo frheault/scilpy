@@ -409,9 +409,10 @@ def get_direction_getter(img_data, algo, sphere, sub_sphere, theta, sh_basis,
 
     # Theta depends on user choice and algorithm
     theta = get_theta(theta, algo)
+    is_peaks = is_data_peaks(img_data)
 
     if algo in ['det', 'prob', 'ptt']:
-        if is_data_peaks(img_data):
+        if is_peaks:
             logging.warning(
                 'Input detected as peaks. Input should be fodf for '
                 'det/prob/ptt, verify input just in case.')

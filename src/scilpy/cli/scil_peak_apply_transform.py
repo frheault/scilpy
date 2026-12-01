@@ -16,12 +16,12 @@ the inverse local Jacobian of the fixed->moving mapping, keeping its amplitude.
 import argparse
 import logging
 
-import nibabel as nib
 import numpy as np
 from nibabel.affines import apply_affine
 from scipy.ndimage import map_coordinates
 
 from scilpy.io.image import get_data_as_mask
+from scilpy.io.stateful_image import StatefulImage
 from scilpy.io.utils import (
     add_overwrite_arg,
     add_verbose_arg,
@@ -118,45 +118,49 @@ def main():
     assert_outputs_exist(parser, args, args.out_peaks)
     assert_headers_compatible(parser, args.in_reference, [args.warp, args.mask])
 
-    peaks_nib = nib.load(args.in_peaks)
-    ref_nib = nib.load(args.in_reference)
+    peaks_simg = StatefulImage.load(args.in_peaks, is_orientation=True)
+    ref_simg = StatefulImage.load(args.in_reference)
 
-    peaks_moving = peaks_nib.get_fdata()
+    peaks_moving = peaks_simg.get_fdata(dtype=np.float32)
 
     # Safety check to ensure the input is a peaks image
-    if peaks_nib.ndim != 4 or peaks_nib.shape[3] % 3:
+    if peaks_simg.ndim != 4 or peaks_simg.shape[3] % 3:
         raise ValueError(
-            f"Peaks image must be 4D with a last dimension divisible by 3; got shape {peaks_nib.shape}.")
-    n_peaks = peaks_nib.shape[3] // 3
+            f"Peaks image must be 4D with a last dimension divisible by 3; got shape {peaks_simg.shape}.")
+    n_peaks = peaks_simg.shape[3] // 3
 
     affine = load_matrix_in_any_format(args.in_affine)
     warp = load_ants_warp(args.warp) if args.warp else None
 
     # Build a reference grid.
-    ref_shape = ref_nib.shape[:3]
+    ref_shape = ref_simg.shape[:3]
     ref_grid = np.stack(np.meshgrid(*[np.arange(s) for s in ref_shape],
-                                indexing="ij"), axis=-1).astype(np.float64)
+                                    indexing="ij"), axis=-1).astype(np.float64)
     # Get positions in moving image (in world space).
-    mapped = map_fixed_to_moving(apply_affine(ref_nib.affine, ref_grid), affine, warp)
+    mapped = map_fixed_to_moving(
+        apply_affine(ref_simg.affine, ref_grid), affine, warp)
 
     # Inverse affine mapping moving world coordinates back to voxel indices.
-    inv_affine = np.linalg.inv(peaks_nib.affine)
+    inv_affine = np.linalg.inv(peaks_simg.affine)
 
     # Calculate moving voxel indices by rounding them to the nearest integer.
     logger.info("Resampling peaks (nearest neighbour)...")
     idx = np.rint(apply_affine(inv_affine, mapped)).astype(np.int64)
 
     # Mask voxels that are outside the moving voxel grid.
-    is_valid = np.all((idx >= 0) & (idx < np.array(peaks_moving.shape[:3])), axis=-1)
+    is_valid = np.all((idx >= 0) & (idx < np.array(peaks_moving.shape[:3])),
+                      axis=-1)
 
     # Create output peaks array and fill with corresponding moving peaks.
-    out_peaks = np.zeros(ref_shape + (peaks_nib.shape[3],), dtype=np.float64)
+    out_peaks = np.zeros(ref_shape + (peaks_simg.shape[3],), dtype=np.float64)
     out_peaks[is_valid] = peaks_moving[tuple(idx[is_valid].T)]
 
     nonzero_peaks = np.ones(ref_shape, dtype=bool)
     # Optionally mask out_peaks that are zero in the reference volume.
     if args.mask is not None:
-        ref_mask = get_data_as_mask(nib.load(args.mask), dtype=bool)
+        mask_simg = StatefulImage.load(args.mask)
+        mask_simg.reorient(ref_simg.axcodes)
+        ref_mask = get_data_as_mask(mask_simg, dtype=bool)
         nonzero_peaks = ref_mask
     # Mask containing the non-zero voxels in out_peaks.
     nonzero_peaks &= np.any(out_peaks != 0, axis=-1)
@@ -165,36 +169,33 @@ def main():
 
     # Gradient of the warped voxel grid: moving mm per fixed voxels
     # This is d moving_mm / d fixed_vox. This is a (nx, ny, nz, 3, 3) matrix.
-    displacement_mm_per_vox = np.stack(np.gradient(mapped, axis=(0, 1, 2)), axis=-1)
+    displacement_mm_per_vox = np.stack(
+        np.gradient(mapped, axis=(0, 1, 2)), axis=-1)
 
     # We want moving mm per fixed mm: d moving_mm / d fixed_mm.
-    # Because fixed_vox = inv(ref_nib.affine) * fixed_mm, we get
-    # d fixed_vox / d fixed_mm = inv(ref_nib.affine), and, by chain rule,
-    # d moving_mm / d fixed_mm = d moving_mm / d fixed_vox * d fixed_vox /d fixed_mm
-    jac = displacement_mm_per_vox[nonzero_peaks] @ np.linalg.inv(ref_nib.affine[:3, :3])  # (N,3,3)
+    # Because fixed_vox = inv(ref_simg.affine) * fixed_mm, we get
+    # d fixed_vox / d fixed_mm = inv(ref_simg.affine), and, by chain rule,
+    # d moving_mm / d fixed_mm = d moving_mm / d fixed_vox * d fixed_vox / d fixed_mm
+    jac = (displacement_mm_per_vox[nonzero_peaks]
+           @ np.linalg.inv(ref_simg.affine[:3, :3]))  # (N,3,3)
 
-    # Peaks voxel frame -> RAS world (moving), and RAS world (fixed) -> reference voxel frame
-    peaks_to_world = get_rotation(peaks_nib.affine)
-    # for a rotation matrix, the transpose is the inverse
-    world_to_ref = get_rotation(ref_nib.affine).T
-
-    # Compute the new peak positions in reference space
+    # Input and output peaks are in world RAS space (StatefulImage convention).
+    # Multiply by the inverse Jacobian to reorient vectors into fixed RAS space.
     vecs = out_peaks[nonzero_peaks].reshape(-1, n_peaks, 3)  # (N,P,3)
-    v_ras = vecs @ peaks_to_world.T  # moving RAS
-    # multiply by the inverse of the jacobian to get the fixed mm
-    v_fixed_mm = np.linalg.solve(jac, v_ras.transpose(0, 2, 1)).transpose(0, 2, 1)
-    # finally transform to fixed voxels
-    v_out_vox = v_fixed_mm @ world_to_ref.T
+    v_fixed_mm = np.linalg.solve(
+        jac, vecs.transpose(0, 2, 1)).transpose(0, 2, 1)
 
     # Normalize peaks so they keep the same length as before
     norms = np.linalg.norm(vecs, axis=-1, keepdims=True)
-    new_norms = np.linalg.norm(v_out_vox, axis=-1, keepdims=True)
+    new_norms = np.linalg.norm(v_fixed_mm, axis=-1, keepdims=True)
     with np.errstate(invalid="ignore", divide="ignore"):
-        v_out_vox = np.where(new_norms > 0, v_out_vox * norms / new_norms, 0.0)
-    out_peaks[nonzero_peaks] = v_out_vox.reshape(-1, peaks_nib.shape[3])
+        v_out = np.where(new_norms > 0, v_fixed_mm * norms / new_norms, 0.0)
+    out_peaks[nonzero_peaks] = v_out.reshape(-1, peaks_simg.shape[3])
 
     out_peaks[~nonzero_peaks] = 0
-    nib.save(nib.Nifti1Image(out_peaks.astype(np.float32), ref_nib.affine), args.out_peaks)
+    StatefulImage.create_from(
+        out_peaks.astype(np.float32), ref_simg,
+        is_orientation=True).save(args.out_peaks)
     logger.info(f"Saved {args.out_peaks} {out_peaks.shape}")
 
 

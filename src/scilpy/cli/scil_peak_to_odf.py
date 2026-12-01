@@ -25,16 +25,18 @@ References
 """
 import argparse
 import logging
-import nibabel as nib
 import numpy as np
 from scipy.ndimage import uniform_filter
 from dipy.reconst.shm import sh_to_sf_matrix
 from dipy.core.sphere import hemi_icosahedron
 from tqdm import tqdm
+from scilpy.io.image import get_data_as_mask
+from scilpy.io.stateful_image import StatefulImage
 from scilpy.reconst.sh import generate_apodized_delta_kernel
-from scilpy.io.utils import (assert_inputs_exist, assert_outputs_exist,
-                             add_overwrite_arg, add_verbose_arg,
-                             add_sh_basis_args, parse_sh_basis_arg)
+from scilpy.io.utils import (assert_headers_compatible, assert_inputs_exist,
+                             assert_outputs_exist, add_overwrite_arg,
+                             add_verbose_arg, add_sh_basis_args,
+                             parse_sh_basis_arg)
 from scilpy.version import version_string
 
 
@@ -75,12 +77,17 @@ def main():
 
     assert_inputs_exist(parser, args.in_peaks, optional=args.mask)
     assert_outputs_exist(parser, args, args.out_sh)
+    assert_headers_compatible(parser, args.in_peaks, args.mask)
 
     basis_type, legacy = parse_sh_basis_arg(args)
+    peaks_simg = StatefulImage.load(args.in_peaks, is_orientation=True)
+    peaks = peaks_simg.get_fdata(dtype=np.float32)
+
     brain_mask = None
     if args.mask is not None:
-        mask_im = nib.load(args.mask)
-        brain_mask = mask_im.get_fdata().astype(bool)
+        mask_simg = StatefulImage.load(args.mask)
+        mask_simg.reorient(peaks_simg.axcodes)
+        brain_mask = get_data_as_mask(mask_simg, dtype=bool)
 
     apodize_kernel = None
     if not args.disable_apodization:
@@ -92,11 +99,8 @@ def main():
                                    basis_type=basis_type, legacy=legacy,
                                    return_inv=False).astype(np.float32)
 
-    peaks_im = nib.load(args.in_peaks)
-    peaks = peaks_im.get_fdata().astype(np.float32)  # force float32 to save memory
-
     # numpy.zeros does not actually allocate memory until values are assigned.
-    out_sh = np.zeros(peaks_im.shape[:-1] + (sh_to_sf_mat.shape[0],),
+    out_sh = np.zeros(peaks_simg.shape[:-1] + (sh_to_sf_mat.shape[0],),
                       dtype=np.float32)
     out_sh[:] = 0  # force allocation of memory
 
@@ -129,7 +133,7 @@ def main():
                                 cval=args.padding_cval, axes=(0, 1, 2))
 
     # scale by voxel size for compatibility with MRtrix
-    vox_res = np.mean(peaks_im.header.get_zooms()[:3])
+    vox_res = np.mean(peaks_simg.header.get_zooms()[:3])
     out_sh = out_sh * vox_res
 
     # Mask output if brain mask provided
@@ -137,8 +141,9 @@ def main():
         out_sh[~brain_mask] = 0
 
     logging.info("Saving output...")
-    nib.save(nib.Nifti1Image(out_sh.astype(np.float32),
-                             peaks_im.affine), args.out_sh)
+    StatefulImage.create_from(
+        out_sh.astype(np.float32), peaks_simg, is_orientation=True,
+        sh_basis=basis_type, is_legacy=legacy).save(args.out_sh)
 
 
 if __name__ == '__main__':

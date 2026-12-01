@@ -44,11 +44,11 @@ References
 """
 import argparse
 import logging
-import nibabel as nib
 import numpy as np
 
 from scilpy.feature.orientation import frangi_filter
 from skimage.feature import structure_tensor
+from scilpy.io.stateful_image import StatefulImage
 from scilpy.io.utils import assert_inputs_exist, assert_outputs_exist, add_overwrite_arg, add_verbose_arg
 from scilpy.version import version_string
 
@@ -120,11 +120,12 @@ def main():
         parser.error(
             'Structure tensor method only supports a single scale. Please provide a single value for --sigma.')
 
-    in_im = nib.load(args.in_image)
-    if in_im.ndim != 3:
-        parser.error(f'Invalid number of dimensions. Expected 3, got {in_im.ndim}.')
+    in_simg = StatefulImage.load(args.in_image)
+    if in_simg.ndim != 3:
+        parser.error(
+            f'Invalid number of dimensions. Expected 3, got {in_simg.ndim}.')
 
-    in_data = in_im.get_fdata().astype(np.float32)
+    in_data = in_simg.get_fdata(dtype=np.float32)
 
     if args.method == 'frangi':
         prob, direction = frangi_filter(in_data, scales, alpha=args.alpha,
@@ -152,11 +153,15 @@ def main():
     else:  # this should not happen because choices are given explicitly in argparser
         raise parser.error(f'Invalid method {args.method}.')
 
-    # write outputs
-    nib.save(nib.Nifti1Image(direction.astype(
-        np.float32), in_im.affine), args.out_direction)
-    nib.save(nib.Nifti1Image(prob.astype(np.float32),
-             in_im.affine), args.out_probability)
+    # Rotate voxel-space directions to world space (StatefulImage convention)
+    # and save in original on-disk voxel order.
+    direction_world = in_simg.to_world_direction(
+        data=direction.astype(np.float32), is_peaks=True)
+    StatefulImage.create_from(
+        direction_world.astype(np.float32), in_simg,
+        is_orientation=True).save(args.out_direction)
+    StatefulImage.create_from(
+        prob.astype(np.float32), in_simg).save(args.out_probability)
 
 
 if __name__ == '__main__':

@@ -88,21 +88,19 @@ def _build_forward_warp(in_inv_warp, out_warp, n_iter=50, tol=1e-4):
 
 def _expected_affine_peaks():
     """
-    Peaks expected in the fa voxel frame for an affine-only transform: the
+    Peaks expected in world RAS space for an affine-only transform: the
     fixed -> moving Jacobian is the linear part L of the RAS affine, so the
     moving world vectors are mapped back with inv(L).
     """
     lin = load_matrix_in_any_format(in_aff)[:3, :3]
-    v_world = PEAKS_VOX @ _get_rotation(nib.load(in_template).affine).T
-    v_fixed = np.linalg.solve(lin, v_world.T).T
-    v_vox = v_fixed @ _get_rotation(nib.load(in_fa).affine)
-    v_vox /= np.linalg.norm(v_vox, axis=-1, keepdims=True)
-    return v_vox * AMPLITUDES[:, None]
+    v_fixed = np.linalg.solve(lin, PEAKS_VOX.T).T
+    v_fixed /= np.linalg.norm(v_fixed, axis=-1, keepdims=True)
+    return v_fixed * AMPLITUDES[:, None]
 
 
 def _expected_warp_directions(in_warp):
     """
-    Unit peak directions expected in the fa voxel frame with the warp, using
+    Unit peak directions expected in world RAS space with the warp, using
     the inverse warp v directly. The moving -> fixed mapping is
     psi(y) = z + v(z), with z = inv(A)(y), so the inverse of the
     fixed -> moving Jacobian is J_psi = (I + grad v(z)) @ inv(L), where
@@ -128,10 +126,8 @@ def _expected_warp_directions(in_warp):
     inv_jac = (np.eye(3) + grad_v_z.reshape(fa.shape + (3, 3))) \
         @ np.linalg.inv(lin)
 
-    v_world = PEAKS_VOX @ _get_rotation(nib.load(in_template).affine).T
-    v_vox = np.einsum('...ij,pj->...pi', inv_jac, v_world) \
-        @ _get_rotation(fa.affine)
-    return v_vox / np.linalg.norm(v_vox, axis=-1, keepdims=True)
+    v_fixed = np.einsum('...ij,pj->...pi', inv_jac, PEAKS_VOX)
+    return v_fixed / np.linalg.norm(v_fixed, axis=-1, keepdims=True)
 
 
 def test_help_option(script_runner):

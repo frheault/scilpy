@@ -88,3 +88,22 @@ def test_execution_mask(script_runner, monkeypatch):
     assert out_data.shape[:3] == mask.shape
     assert np.isfinite(out_data).all()
     assert np.all(out_data[mask == 0] == 0)
+
+
+def test_mask_orientation_mismatch_rejected(script_runner, tmp_path):
+    """Incompatible peak/mask header orientations must be rejected."""
+    single_dir_nib = nib.load(in_img).slicer[..., :3]
+    peaks_path = str(tmp_path / 'peaks_ras.nii.gz')
+    nib.save(single_dir_nib, peaks_path)
+
+    # Create a mask with a flipped (LAS) affine
+    las_affine = single_dir_nib.affine.copy()
+    las_affine[0, 0] *= -1
+    mask = np.ones(single_dir_nib.shape[:3], dtype=np.uint8)
+    mask_path = str(tmp_path / 'mask_las.nii.gz')
+    nib.save(nib.Nifti1Image(mask, las_affine), mask_path)
+
+    ret = script_runner.run([
+        'scil_peak_to_odf', peaks_path, str(tmp_path / 'out.nii.gz'),
+        '--mask', mask_path, '--sh_order_max', '6'])
+    assert not ret.success

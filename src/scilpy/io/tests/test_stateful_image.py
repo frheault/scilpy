@@ -338,3 +338,27 @@ def test_load_preserves_extra_and_file_map_when_reoriented(monkeypatch):
         assert loaded_simg.axcodes[:3] == ('R', 'A', 'S')
         assert loaded_simg.extra.get('custom_key') == 'custom_val'
         assert 'image' in loaded_simg.file_map
+
+
+def test_inplace_mutations_invalidate_nibabel_cache():
+    """reorient() and to_voxel_direction() must invalidate _data_cache."""
+    data = np.arange(2 * 3 * 4, dtype=np.float32).reshape(2, 3, 4)
+    simg = StatefulImage(data, np.eye(4), original_axcodes=('R', 'A', 'S'))
+    before = simg.get_fdata(dtype=np.float32).copy()
+    simg.reorient(('L', 'P', 'S'))
+    assert not np.array_equal(simg.get_fdata(dtype=np.float32), before)
+
+    theta = np.deg2rad(45)
+    oblique = np.array([
+        [np.cos(theta), -np.sin(theta), 0.0, 0.0],
+        [np.sin(theta),  np.cos(theta), 0.0, 0.0],
+        [0.0,            0.0,           1.0, 0.0],
+        [0.0,            0.0,           0.0, 1.0],
+    ])
+    peaks = np.zeros((2, 2, 2, 3), dtype=np.float32)
+    peaks[..., 0] = 1.0
+    simg_dir = StatefulImage(peaks, oblique, original_axcodes=('R', 'A', 'S'),
+                             is_orientation=True)
+    rotated = simg_dir.to_voxel_direction(is_peaks=True)
+    np.testing.assert_allclose(
+        simg_dir.get_fdata(dtype=np.float32), rotated, atol=1e-6)

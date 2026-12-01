@@ -98,3 +98,29 @@ def test_parser_error_4d_input(script_runner, monkeypatch):
 
     # should raise a parser.error
     assert not ret.success
+
+
+def test_oblique_world_direction(script_runner, tmp_path):
+    """Output direction must be in world space on oblique affines."""
+    data = np.zeros((15, 15, 15), dtype=np.float32)
+    data[:, 7, 7] = 1.0  # tube along voxel axis 0
+    theta = np.deg2rad(45)
+    affine = np.array([
+        [np.cos(theta), -np.sin(theta), 0.0, 0.0],
+        [np.sin(theta),  np.cos(theta), 0.0, 0.0],
+        [0.0,            0.0,           1.0, 0.0],
+        [0.0,            0.0,           0.0, 1.0],
+    ])
+    in_path = str(tmp_path / 'oblique_tube.nii.gz')
+    out_dir = str(tmp_path / 'dir.nii.gz')
+    out_prob = str(tmp_path / 'prob.nii.gz')
+    nib.save(nib.Nifti1Image(data, affine), in_path)
+
+    ret = script_runner.run([
+        'scil_volume_local_orientation', in_path, out_dir, out_prob,
+        '--method', 'structure_tensor', '--sigma', '1.0'])
+    assert ret.success
+
+    v = nib.load(out_dir).get_fdata()[7, 7, 7]
+    expected = np.array([np.cos(theta), np.sin(theta), 0.0])
+    assert abs(np.dot(v / np.linalg.norm(v), expected)) > 0.99

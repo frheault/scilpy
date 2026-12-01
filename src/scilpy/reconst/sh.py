@@ -219,9 +219,8 @@ def rotate_sh(sh_coeffs, rotation_matrix, basis_type='descoteaux07',
     is_legacy : bool, optional
         Whether the SH basis is legacy.
     nbr_processes : int, optional
-        Number of processes to use for rotation.
-        Default: 1. This is to avoid RAM problems and using all CPU for loading
-        FODFs by default.
+        Kept for API compatibility (unused; rotation is a single vectorized
+        matrix multiplication). Default: 1.
     in_place : bool, optional
         If True, applies the rotation in-place directly on sh_coeffs
         to save memory. Note: this alters the input array.

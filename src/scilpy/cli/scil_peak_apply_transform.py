@@ -87,26 +87,6 @@ def map_fixed_to_moving(pts, affine, warp=None):
     return apply_affine(affine, pts)
 
 
-def get_rotation(affine):
-    """
-    Rotation (direction cosines) of a voxel to world affine. Because the Nifti
-    voxel-to-world affine has the form `M = Rot @ diag(zooms)`, the norm of
-    each column corresponds to `zooms`. So, we can extract the rotation
-    component by dividing by norm(M, axis=0).
-
-    Parameters
-    ----------
-    affine: np.ndarray
-        Voxel->world affine matrix.
-
-    Returns
-    -------
-    np.ndarray: The normalized rotation matrix (direction cosines).
-    """
-    m = affine[:3, :3]
-    return m / np.linalg.norm(m, axis=0)
-
-
 def main():
     parser = build_parser()
     args = parser.parse_args()

@@ -210,9 +210,10 @@ def main():
     mask_data = get_data_as_mask(mask_simg, dtype=bool)
 
     # ODF data
+    is_peaks_flag = False if args.algo in ['det', 'prob', 'ptt'] else None
     odf_sh_data = odf_sh_simg.to_voxel_direction(
         sh_basis=sh_basis, is_legacy=is_legacy,
-        nbr_processes=1).astype(np.float32)
+        nbr_processes=1, is_peaks=is_peaks_flag).astype(np.float32)
 
     sf_mask = None
     if args.global_sf_rel_thr is not None or \
@@ -246,7 +247,11 @@ def main():
     tracking_affine = np.eye(4)
 
     if args.in_custom_seeds:
-        seeds = np.squeeze(load_matrix_in_any_format(args.in_custom_seeds))
+        seeds = np.atleast_2d(
+            np.squeeze(load_matrix_in_any_format(args.in_custom_seeds)))
+        orig_to_curr = (np.linalg.inv(seed_simg.affine)
+                        @ seed_simg.original_affine)
+        seeds = nib.affines.apply_affine(orig_to_curr, seeds)
     else:
         # Use identity affine to get seeds in voxel space
         seeds = track_utils.random_seeds_from_mask(

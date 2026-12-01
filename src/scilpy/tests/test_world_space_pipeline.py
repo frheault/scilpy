@@ -101,18 +101,18 @@ def test_tracking_seeding_world_space(rotated_las_dataset):
     rng = np.random.RandomState(42)
     seed = seed_gen.get_next_pos(rng, np.arange(1), 0)
 
-    # Project back to voxel space and check index
+    # Project back to voxel space and check index (NIfTI center-origin)
     inv_affine = np.linalg.inv(simg.affine)
     seed_vox = np.dot(inv_affine, np.append(seed, 1.0))[:3]
-    np.testing.assert_allclose(seed_vox, [5.5, 5.5, 5.5], atol=1.0)
+    np.testing.assert_allclose(seed_vox, [5.0, 5.0, 5.0], atol=0.5)
 
 
 def test_save_tractogram_world_space(tmp_path, rotated_las_dataset):
     dwi, bval, bvec, _ = rotated_las_dataset
     simg = StatefulImage.load(dwi)
 
-    # World coordinate for center of (5,5,5)
-    seed_world = np.dot(simg.affine, [5.5, 5.5, 5.5, 1])[:3]
+    # World coordinate for center of (5, 5, 5)
+    seed_world = np.dot(simg.affine, [5.0, 5.0, 5.0, 1])[:3]
     streamline = np.array([seed_world, seed_world + [10, 0, 0]], dtype=float)
 
     def mock_gen():

@@ -153,10 +153,13 @@ def main():
     else:  # this should not happen because choices are given explicitly in argparser
         raise parser.error(f'Invalid method {args.method}.')
 
-    # Rotate voxel-space directions to world space (StatefulImage convention)
-    # and save in original on-disk voxel order.
-    direction_world = in_simg.to_world_direction(
-        data=direction.astype(np.float32), is_peaks=True)
+    # Transform voxel-index tangent vectors to world space using the full
+    # linear part of the affine (accounting for anisotropic voxel zooms)
+    # and re-normalize to unit length.
+    direction_world = np.dot(
+        direction.astype(np.float32), in_simg.affine[:3, :3].T)
+    norms = np.linalg.norm(direction_world, axis=-1, keepdims=True)
+    np.divide(direction_world, norms, out=direction_world, where=norms > 0)
     StatefulImage.create_from(
         direction_world.astype(np.float32), in_simg,
         is_orientation=True).save(args.out_direction)

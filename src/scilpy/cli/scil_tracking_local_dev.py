@@ -274,7 +274,11 @@ def main():
 
     # ------- INSTANTIATING SEED GENERATOR -------
     if args.in_custom_seeds:
-        seeds = np.squeeze(load_matrix_in_any_format(args.in_custom_seeds))
+        seeds = np.atleast_2d(
+            np.squeeze(load_matrix_in_any_format(args.in_custom_seeds)))
+        orig_to_curr = (np.linalg.inv(seed_simg.affine)
+                        @ seed_simg.original_affine)
+        seeds = nib.affines.apply_affine(orig_to_curr, seeds)
         seed_generator = CustomSeedsDispenser(seeds, space=our_space,
                                               origin=our_origin)
         nbr_seeds = len(seeds)

@@ -3,6 +3,7 @@ import ast
 from colorama import Fore, Style
 from importlib.resources import files
 import itertools
+import logging
 import multiprocessing
 import pathlib
 import re
@@ -28,7 +29,7 @@ OBJECTS = [
     'fodf', 'freewater', 'frf', 'gradients', 'header',
     'json', 'labels', 'lesions', 'mti', 'NODDI', 'sh',
     'surface', 'tracking', 'tractogram', 'viz', 'volume',
-    'qball', 'rgb', 'lesions'
+    'qball', 'rgb'
 ]
 
 
@@ -56,8 +57,11 @@ def _make_title(text):
     """
     Returns a formatted title string with centered text and spacing
     """
-    return f'{Fore.LIGHTBLUE_EX}{Style.BRIGHT}{text.center(SPACING_LEN, "=")}' \
+    return (
+        f'{Fore.LIGHTBLUE_EX}{Style.BRIGHT}'
+        f'{text.center(SPACING_LEN, "=")}'
         f'{Style.RESET_ALL}'
+    )
 
 
 def _get_docstring_from_script_path(script):
@@ -236,9 +240,8 @@ def _generate_help_files(nbr_cpu=1):
     scripts_to_regenerate = [script for script in scripts
                              if hidden_dir / f'{script.name}.help' not in helps]
 
-    # Check if all help files are present
     if len(scripts_to_regenerate) == 0:
-        print("All help files are already generated.")
+        logging.debug('All help files are already generated.')
         return
 
     with multiprocessing.Pool(processes=nbr_cpu) as pool:

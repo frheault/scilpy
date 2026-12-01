@@ -341,7 +341,7 @@ def test_load_preserves_extra_and_file_map_when_reoriented(monkeypatch):
 
 
 def test_inplace_mutations_invalidate_nibabel_cache():
-    """reorient() and to_voxel_direction() must invalidate _data_cache."""
+    # reorient() and to_voxel_direction() must clear nibabel's _data_cache
     data = np.arange(2 * 3 * 4, dtype=np.float32).reshape(2, 3, 4)
     simg = StatefulImage(data, np.eye(4), original_axcodes=('R', 'A', 'S'))
     before = simg.get_fdata(dtype=np.float32).copy()
@@ -360,5 +360,4 @@ def test_inplace_mutations_invalidate_nibabel_cache():
     simg_dir = StatefulImage(peaks, oblique, original_axcodes=('R', 'A', 'S'),
                              is_orientation=True)
     rotated = simg_dir.to_voxel_direction(is_peaks=True)
-    np.testing.assert_allclose(
-        simg_dir.get_fdata(dtype=np.float32), rotated, atol=1e-6)
+    assert np.allclose(simg_dir.get_fdata(dtype=np.float32), rotated, atol=1e-6)

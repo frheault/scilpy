@@ -90,20 +90,19 @@ def test_execution_mask(script_runner, monkeypatch):
     assert np.all(out_data[mask == 0] == 0)
 
 
-def test_mask_orientation_mismatch_rejected(script_runner, tmp_path):
-    """Incompatible peak/mask header orientations must be rejected."""
-    single_dir_nib = nib.load(in_img).slicer[..., :3]
-    peaks_path = str(tmp_path / 'peaks_ras.nii.gz')
-    nib.save(single_dir_nib, peaks_path)
+def test_non_ras_mask_mismatch(script_runner, monkeypatch):
+    monkeypatch.chdir(os.path.expanduser(tmp_dir.name))
 
-    # Create a mask with a flipped (LAS) affine
+    single_dir_nib = nib.load(in_img).slicer[..., :3]
+    nib.save(single_dir_nib, 'peaks_ras.nii.gz')
+
+    # Save a mask with a flipped (LAS) affine
     las_affine = single_dir_nib.affine.copy()
     las_affine[0, 0] *= -1
     mask = np.ones(single_dir_nib.shape[:3], dtype=np.uint8)
-    mask_path = str(tmp_path / 'mask_las.nii.gz')
-    nib.save(nib.Nifti1Image(mask, las_affine), mask_path)
+    nib.save(nib.Nifti1Image(mask, las_affine), 'mask_las.nii.gz')
 
-    ret = script_runner.run([
-        'scil_peak_to_odf', peaks_path, str(tmp_path / 'out.nii.gz'),
-        '--mask', mask_path, '--sh_order_max', '6'])
+    ret = script_runner.run(['scil_peak_to_odf', 'peaks_ras.nii.gz',
+                             'out_mismatch.nii.gz', '--mask',
+                             'mask_las.nii.gz', '--sh_order_max', '6', '-f'])
     assert not ret.success

@@ -100,10 +100,12 @@ def test_parser_error_4d_input(script_runner, monkeypatch):
     assert not ret.success
 
 
-def test_oblique_world_direction(script_runner, tmp_path):
-    """Output direction must be in world space on oblique affines."""
+def test_non_ras_oblique_world_direction(script_runner, monkeypatch):
+    monkeypatch.chdir(os.path.expanduser(tmp_dir.name))
+
+    # Tube along voxel axis 0 under a 45-degree oblique affine
     data = np.zeros((15, 15, 15), dtype=np.float32)
-    data[:, 7, 7] = 1.0  # tube along voxel axis 0
+    data[:, 7, 7] = 1.0
     theta = np.deg2rad(45)
     affine = np.array([
         [np.cos(theta), -np.sin(theta), 0.0, 0.0],
@@ -111,16 +113,15 @@ def test_oblique_world_direction(script_runner, tmp_path):
         [0.0,            0.0,           1.0, 0.0],
         [0.0,            0.0,           0.0, 1.0],
     ])
-    in_path = str(tmp_path / 'oblique_tube.nii.gz')
-    out_dir = str(tmp_path / 'dir.nii.gz')
-    out_prob = str(tmp_path / 'prob.nii.gz')
-    nib.save(nib.Nifti1Image(data, affine), in_path)
+    nib.save(nib.Nifti1Image(data, affine), 'oblique_tube.nii.gz')
 
-    ret = script_runner.run([
-        'scil_volume_local_orientation', in_path, out_dir, out_prob,
-        '--method', 'structure_tensor', '--sigma', '1.0'])
+    ret = script_runner.run(['scil_volume_local_orientation',
+                             'oblique_tube.nii.gz', 'oblique_dir.nii.gz',
+                             'oblique_prob.nii.gz',
+                             '--method', 'structure_tensor',
+                             '--sigma', '1.0', '-f'])
     assert ret.success
 
-    v = nib.load(out_dir).get_fdata()[7, 7, 7]
+    v = nib.load('oblique_dir.nii.gz').get_fdata()[7, 7, 7]
     expected = np.array([np.cos(theta), np.sin(theta), 0.0])
     assert abs(np.dot(v / np.linalg.norm(v), expected)) > 0.99

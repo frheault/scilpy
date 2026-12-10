@@ -18,6 +18,8 @@ from scilpy.gradients.bvec_bval_tools import (identify_shells,
 from scilpy.dwi.operations import compute_dwi_attenuation
 from scilpy.reconst.utils import get_sh_order_and_fullness
 
+CHUNK_SIZE = 50000
+
 
 def verify_data_vs_sh_order(data, sh_order, gtab=None):
     """
@@ -33,21 +35,20 @@ def verify_data_vs_sh_order(data, sh_order, gtab=None):
     gtab: GradientTable, optional
         Dipy object that contains all bvals and bvecs.
     """
+    min_vols = (sh_order + 1) * (sh_order + 2) / 2
     if gtab is not None:
-        num_dwi = np.sum(~gtab.b0s_mask)
-        if num_dwi < (sh_order + 1) * (sh_order + 2) / 2:
-            logging.warning(
-                'We recommend having at least {} unique DWI volumes, but you '
-                'currently have {} volumes (excluding b0). Try lowering the '
-                'parameter --sh_order in case of non convergence.'.format(
-                    (sh_order + 1) * (sh_order + 2) / 2, num_dwi))
+        n_vol = np.sum(~gtab.b0s_mask)
+        suffix = ' (excluding b0)'
     else:
-        if data.shape[-1] < (sh_order + 1) * (sh_order + 2) / 2:
-            logging.warning(
-                'We recommend having at least {} unique DWIs volumes, but you '
-                'currently have {} volumes. Try lowering the parameter --sh_order '
-                'in case of non convergence.'.format(
-                    (sh_order + 1) * (sh_order + 2) / 2, data.shape[-1]))
+        n_vol = data.shape[-1]
+        suffix = ''
+
+    if n_vol < min_vols:
+        logging.warning(
+            'We recommend having at least {} unique DWI volumes, but you '
+            'currently have {} volumes{}. Try lowering the parameter '
+            '--sh_order in case of non convergence.'.format(
+                min_vols, n_vol, suffix))
 
 
 def compute_sh_coefficients(dwi, gradient_table,
@@ -196,8 +197,7 @@ def compute_rish(sh, mask=None, full_basis=False):
 
 
 def rotate_sh(sh_coeffs, rotation_matrix, basis_type='descoteaux07',
-              full_basis=False, is_legacy=True, nbr_processes=1,
-              in_place=False):
+              is_legacy=True, in_place=False):
     """
     Rotate SH coefficients using a rotation matrix.
 
@@ -214,13 +214,8 @@ def rotate_sh(sh_coeffs, rotation_matrix, basis_type='descoteaux07',
         Rotation matrix.
     basis_type : str, optional
         SH basis type.
-    full_basis : bool, optional
-        Whether the SH basis is full.
     is_legacy : bool, optional
         Whether the SH basis is legacy.
-    nbr_processes : int, optional
-        Kept for API compatibility (unused; rotation is a single vectorized
-        matrix multiplication). Default: 1.
     in_place : bool, optional
         If True, applies the rotation in-place directly on sh_coeffs
         to save memory. Note: this alters the input array.
@@ -231,9 +226,10 @@ def rotate_sh(sh_coeffs, rotation_matrix, basis_type='descoteaux07',
     rotated_sh : np.ndarray
         Rotated SH coefficients.
     """
+    if not in_place:
+        sh_coeffs = sh_coeffs.copy()
+
     if np.allclose(rotation_matrix, np.eye(3), atol=1e-6):
-        if not in_place:
-            return sh_coeffs.copy()
         return sh_coeffs
 
     sh_order, full_basis = get_sh_order_and_fullness(sh_coeffs.shape[-1])
@@ -261,16 +257,12 @@ def rotate_sh(sh_coeffs, rotation_matrix, basis_type='descoteaux07',
     if len(original_shape) == 1:
         sh_coeffs = sh_coeffs[None, None, None, :]
 
-    if not in_place:
-        sh_coeffs = sh_coeffs.copy()
-
     # Compute mask to save memory on large volumes
     mask = np.any(sh_coeffs, axis=-1)
 
     indices = np.nonzero(mask)
     num_non_zero = indices[0].shape[0]
 
-    CHUNK_SIZE = 50000
     for start_idx in range(0, num_non_zero, CHUNK_SIZE):
         end_idx = min(start_idx + CHUNK_SIZE, num_non_zero)
         chunk_idx = tuple(idx[start_idx:end_idx] for idx in indices)
@@ -661,7 +653,6 @@ def _convert_sh_basis_loop(sh, B_in, invB_out):
     For a more complete description of parameters, see convert_sh_basis.
     """
     if sh.any():
-        CHUNK_SIZE = 50000
         num_voxels = sh.shape[0]
         out_sh = np.zeros_like(sh)
         for i in range(0, num_voxels, CHUNK_SIZE):
@@ -759,8 +750,8 @@ def convert_sh_basis(shm_coeff, sphere, mask=None,
                 itertools.repeat(invB_out),
                 np.arange(len(shm_coeff_chunks)))):
 
-            tmp_shm_coeff_array[chunk_len[i]
-                :chunk_len[i + 1], :] = new_shm_coeff
+            start, end = chunk_len[i], chunk_len[i + 1]
+            tmp_shm_coeff_array[start:end, :] = new_shm_coeff
 
         pool.close()
         pool.join()
@@ -863,11 +854,12 @@ def convert_sh_to_sf(shm_coeff, sphere, mask=None, dtype="float32",
         tmp_sf_array = np.zeros((np.count_nonzero(mask), new_shape[-1]),
                                 dtype=dtype)
 
-        for i, new_sf in pool.imap_unordered(_convert_sh_to_sf_parallel,
-                                             zip(shm_coeff_chunks,
-                                                 itertools.repeat(B_in),
-                                                 itertools.repeat(output_dim),
-                                                 np.arange(len(shm_coeff_chunks)))):
+        for i, new_sf in pool.imap_unordered(
+                _convert_sh_to_sf_parallel,
+                zip(shm_coeff_chunks,
+                    itertools.repeat(B_in),
+                    itertools.repeat(output_dim),
+                    np.arange(len(shm_coeff_chunks)))):
             tmp_sf_array[chunk_len[i]:chunk_len[i + 1], :] = new_sf
 
         pool.close()

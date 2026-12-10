@@ -77,22 +77,23 @@ def parse_voxel_order(order_str, dimensions=3):
         if len(numeric_parts) not in [3, 4]:
             raise ValueError("Voxel order string must have 3 or 4 numbers.")
 
+        flip_map = {'R': 'L', 'A': 'P', 'S': 'I'}
+        ras_map = {1: 'R', 2: 'A', 3: 'S'}
         if dimensions == 4:
-            ras_map = {1: 'R', 2: 'A', 3: 'S', 4: 'T'}
-            flip_map = {'R': 'L', 'A': 'P', 'S': 'I'}
+            ras_map[4] = 'T'
             if len(numeric_parts) == 4:
                 if int(numeric_parts[3]) == -4:
                     raise ValueError("Flipping the 4th dimension is not "
                                      "supported.")
                 if int(numeric_parts[3]) != 4:
                     raise ValueError("The 4th dimension must be 4 or -4.")
-        else:
-            ras_map = {1: 'R', 2: 'A', 3: 'S'}
-            flip_map = {'R': 'L', 'A': 'P', 'S': 'I'}
 
         order = []
         for part in numeric_parts:
             num = int(part)
+            if abs(num) not in ras_map:
+                raise ValueError(f"Invalid numeric axis '{part}' in voxel "
+                                 f"order.")
             axis = ras_map[abs(num)]
             if num < 0:
                 if axis not in flip_map:
@@ -102,17 +103,6 @@ def parse_voxel_order(order_str, dimensions=3):
 
         if dimensions == 4 and len(order) == 3:
             order.append('T')
-
-        # Check for duplicate axes
-        if len(set(order)) != len(order):
-            # Handle swapped axes from numeric input (e.g., '231')
-            axis_vals = [ras_map[abs(int(p))] for p in numeric_parts]
-            if len(set(axis_vals)) == len(numeric_parts):
-                return validate_voxel_order(
-                    tuple(order), dimensions=dimensions)
-            else:
-                raise ValueError("Invalid numeric voxel order. "
-                                 "Axes cannot be repeated.")
 
         return validate_voxel_order(tuple(order), dimensions=dimensions)
 

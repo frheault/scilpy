@@ -320,7 +320,7 @@ def main():
         odf_sh_simg.reorient(seed_simg.axcodes)
         odf_sh_data = odf_sh_simg.to_voxel_direction(
             sh_basis=sh_basis, is_legacy=is_legacy,
-            nbr_processes=1, is_peaks=False).astype(np.float32)
+            is_peaks=False).astype(np.float32)
 
         odf_sh_res = odf_sh_simg.header.get_zooms()[:3]
         # Use identity affine for DataVolume to match voxel space tracking
@@ -387,7 +387,7 @@ def main():
                     voxel_size = odf_sh_simg.header.get_zooms()[0]
                     odf_rap_data = odf_sh_simg.to_voxel_direction(
                         sh_basis=sh_basis, is_legacy=is_legacy,
-                        nbr_processes=1, is_peaks=False).astype(np.float32)
+                        is_peaks=False).astype(np.float32)
                     # Use identity affine for DataVolume to match voxel space
                     # tracking
                     loaded_datasets[filename] = DataVolume(

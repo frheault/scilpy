@@ -70,7 +70,7 @@ def test_parse_voxel_order_valid_numeric():
 
 def test_parse_voxel_order_invalid_numeric_repeat():
     """Test that numeric strings with repeated axes raise an error."""
-    with pytest.raises(ValueError, match="Axes cannot be repeated."):
+    with pytest.raises(ValueError, match="Target axis codes must be unique."):
         parse_voxel_order("1,1,2")
 
 
@@ -115,7 +115,7 @@ def test_parse_voxel_order_4d_invalid_numeric():
                        match="Voxel order string must have 3 or 4 numbers."):
         parse_voxel_order("1,2,3,4,5", dimensions=4)
 
-    with pytest.raises(ValueError, match="Axes cannot be repeated."):
+    with pytest.raises(ValueError, match="Target axis codes must be unique."):
         parse_voxel_order("1,1,2,4", dimensions=4)
 
 

@@ -428,42 +428,11 @@ class DataVolume(object):
         return np.dot(self.affine, [x, y, z, 1])[:3]
 
     def _rasmm_to_value(self, x, y, z, origin):
-        """
-        Get the voxel value at voxel position x, y, z (rasmm) in the dataset.
-        If the coordinates are out of bound, the nearest voxel value is taken.
-        Value is interpolated based on the value of self.interpolation.
-
-        Parameters
-        ----------
-        x, y, z: floats
-            Position coordinate (rasmm) along x, y, z axis.
-        origin: dipy Space
-            'center' or 'corner'.
-
-        Return
-        ------
-        value: ndarray (self.dims[-1],) or float
-            Interpolated value at position x, y, z (rasmm). If the last
-            dimension is of length 1, return a scalar value.
-        """
+        """Get interpolated voxel value at RASMM position (x, y, z)."""
         return self._vox_to_value(*self.rasmm_to_vox(x, y, z, origin), origin)
 
     def _is_rasmm_in_bound(self, x, y, z, origin):
-        """
-        Test if the position x, y, z rasmm is in the dataset range.
-
-        Parameters
-        ----------
-        x, y, z: floats
-            Position coordinate (rasmm) along x, y, z axis.
-        origin: dipy Space
-            'center' or 'corner'.
-
-        Return
-        ------
-        value: bool
-            True if position is in dataset range and false otherwise.
-        """
+        """Test if RASMM position (x, y, z) is within dataset bounds."""
         return self.is_idx_in_bound(*self.vox_to_idx(
             *self.rasmm_to_vox(x, y, z, origin), origin))
 
@@ -665,11 +634,11 @@ class FibertubeDataVolume(DataVolume):
                 shape_to_sample = "cylinder"
 
             volume, _ = sphere_cylinder_intersection(
-                pos, blur_radius, fib_pt1,
-                fib_pt2, radius,
-                volume_nb_samples,
-                shape_to_sample,
-                random_generator)
+                    pos, blur_radius, fib_pt1,
+                    fib_pt2, radius,
+                    volume_nb_samples,
+                    shape_to_sample,
+                    random_generator)
 
             if volume != 0:
                 directions.append(dir / np.linalg.norm(dir))

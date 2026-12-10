@@ -213,7 +213,7 @@ def main():
     is_peaks_flag = False if args.algo in ['det', 'prob', 'ptt'] else None
     odf_sh_data = odf_sh_simg.to_voxel_direction(
         sh_basis=sh_basis, is_legacy=is_legacy,
-        nbr_processes=1, is_peaks=is_peaks_flag).astype(np.float32)
+        is_peaks=is_peaks_flag).astype(np.float32)
 
     sf_mask = None
     if args.global_sf_rel_thr is not None or \
